@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>QuickBai - Find Maids</title>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #f4f6f9;
+    }
+
+    .header {
+      padding: 12px;
+      background: #2c3e50;
+      color: white;
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    #map {
+      height: 60vh;
+      width: 100%;
+    }
+
+    .container {
+      padding: 10px;
+    }
+
+    .card {
+      background: white;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #27ae60;
+      color: white;
+      font-size: 15px;
+      margin-top: 10px;
+    }
+
+    .btn.secondary {
+      background: #3498db;
+    }
+
+    .info {
+      font-size: 14px;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="header">QuickBai - Find Nearby Maids</div>
+
+<div id="map"></div>
+
+<div class="container">
+
+  <div class="card">
+    <div id="status">Searching nearby maids...</div>
+    <div class="info" id="location">Location: Detecting...</div>
+    <button class="btn secondary" onclick="refresh()">Refresh</button>
+  </div>
+
+  <div class="card">
+    <div><strong>Booking Status</strong></div>
+    <div id="bookingStatus">No active booking</div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([28.61, 77.23], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let markers = [];
+let userMarker = null;
+
+// 📍 Get user location
+navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+
+    document.getElementById("location").innerText =
+        `Location: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+    map.setView([lat, lng], 14);
+
+    userMarker = L.marker([lat, lng])
+        .addTo(map)
+        .bindPopup("You are here")
+        .openPopup();
+});
+
+// 🔄 Load maids
+async function loadMaids() {
+    try {
+        const res = await fetch('http://127.0.0.1:8000/maids');
+        const data = await res.json();
+
+        markers.forEach(m => map.removeLayer(m));
+        markers = [];
+
+        let count = 0;
+
+        Object.values(data).forEach(m => {
+            const marker = L.marker([m.lat, m.lng])
+                .addTo(map)
+                .bindPopup(`
+                    <b>Maid #${m.id}</b><br>
+                    <button onclick="book(${m.id})" style="margin-top:5px;padding:6px;background:#27ae60;color:white;border:none;border-radius:6px;">
+                        Book Now
+                    </button>
+                `);
+
+            markers.push(marker);
+            count++;
+        });
+
+        document.getElementById("status").innerText =
+            count + " maid(s) found nearby";
+
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+// 📦 Book maid
+function book(id) {
+    fetch(`http://127.0.0.1:8000/book/${id}`, { method: "POST" })
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("bookingStatus").innerText =
+            "Booking confirmed. Invoice: " + data.invoice;
+    });
+}
+
+// 🔄 Refresh
+function refresh() {
+    loadMaids();
+}
+
+// Auto refresh
+setInterval(loadMaids, 3000);
+loadMaids();
+</script>
+
+</body>
+</html>

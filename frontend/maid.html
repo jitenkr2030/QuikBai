@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>QuickBai Maid App</title>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #f4f6f9;
+    }
+
+    .header {
+      padding: 12px;
+      background: #2c3e50;
+      color: white;
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    #map {
+      height: 50vh;
+    }
+
+    .container {
+      padding: 10px;
+    }
+
+    .card {
+      background: white;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    .grid {
+      display: flex;
+      gap: 10px;
+    }
+
+    .grid .card {
+      flex: 1;
+      text-align: center;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #27ae60;
+      color: white;
+      font-size: 15px;
+    }
+
+    .btn.off {
+      background: #c0392b;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="header">QuickBai Maid App</div>
+
+<div id="map"></div>
+
+<div class="container">
+
+  <div class="card">
+    <div id="status">Status: Offline</div>
+    <div id="coords">Location: --</div>
+    <button id="toggleBtn" class="btn">Go Online</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div>Today's Earnings</div>
+      <div id="earnings">₹0</div>
+    </div>
+
+    <div class="card">
+      <div>Jobs Completed</div>
+      <div id="jobs">0</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const maidId = 1;
+
+let ws = null;
+let watching = false;
+let watchId = null;
+
+const statusEl = document.getElementById("status");
+const coordsEl = document.getElementById("coords");
+const btn = document.getElementById("toggleBtn");
+
+let earnings = 0;
+let jobs = 0;
+
+const map = L.map('map').setView([28.61, 77.23], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let jobMarkers = [];
+
+// CONNECT WS
+function connect() {
+    ws = new WebSocket(`ws://127.0.0.1:8000/ws/${maidId}`);
+
+    ws.onopen = () => statusEl.innerText = "Status: Online";
+    ws.onclose = () => statusEl.innerText = "Status: Offline";
+}
+
+// TRACK LOCATION
+function startTracking() {
+    connect();
+
+    watchId = navigator.geolocation.watchPosition(pos => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+
+        coordsEl.innerText = `Location: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        map.setView([lat, lng], 14);
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ lat, lng }));
+        }
+    });
+
+    watching = true;
+    btn.innerText = "Go Offline";
+    btn.classList.add("off");
+
+    simulateStats();
+}
+
+// STOP
+function stopTracking() {
+    if (watchId) navigator.geolocation.clearWatch(watchId);
+    if (ws) ws.close();
+
+    watching = false;
+    statusEl.innerText = "Status: Offline";
+    coordsEl.innerText = "Location: --";
+
+    btn.innerText = "Go Online";
+    btn.classList.remove("off");
+}
+
+// TOGGLE
+btn.onclick = () => {
+    watching ? stopTracking() : startTracking();
+};
+
+// LOAD JOBS (SIMULATION)
+function loadJobs() {
+    jobMarkers.forEach(m => map.removeLayer(m));
+    jobMarkers = [];
+
+    // 🔴 Replace later with real API
+    const jobsData = [
+        {id: 1, lat: 28.61, lng: 77.23},
+        {id: 2, lat: 28.62, lng: 77.24}
+    ];
+
+    jobsData.forEach(j => {
+        const marker = L.marker([j.lat, j.lng])
+            .addTo(map)
+            .bindPopup(`<button onclick="acceptJob(${j.id})">Accept Job</button>`);
+
+        jobMarkers.push(marker);
+    });
+}
+
+// ACCEPT JOB
+function acceptJob(id) {
+    alert("Job accepted: " + id);
+
+    earnings += 100;
+    jobs += 1;
+
+    document.getElementById("earnings").innerText = "₹" + earnings;
+    document.getElementById("jobs").innerText = jobs;
+}
+
+// SIMULATE STATS
+function simulateStats() {
+    setInterval(() => {
+        if (watching) {
+            earnings += 10;
+            document.getElementById("earnings").innerText = "₹" + earnings;
+        }
+    }, 5000);
+}
+
+// AUTO LOAD JOBS
+setInterval(loadJobs, 5000);
+</script>
+
+</body>
+</html>
